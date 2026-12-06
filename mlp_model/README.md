@@ -1,4 +1,4 @@
-# Simple MLP and comparison with the CNN
+# Simple MLP
 
 The MLP uses **the same sequence representation and split definition as the CNN** in [`cnn_model`](../cnn_model). It has one hidden layer with 32 neurons and is trained with PyTorch.
 
@@ -44,24 +44,9 @@ The model outputs a logit, which is converted to a score using sigmoid for evalu
 
 Validation loss reaches its minimum at epoch 3 and then increases while training loss continues to decrease. The weights from epoch 3 are therefore used for evaluation.
 
-## MLP–CNN validation comparison
+## Comparison with the CNN
 
-| Model | AUROC | Average precision | Accuracy | F1 | MCC |
-|---|---:|---:|---:|---:|---:|
-| MLP, recomputed from predictions | 0.614 | 0.611 | 0.575 | 0.598 | 0.150 |
-| CNN, saved notebook output | 0.845 | 0.865 | 0.775 | 0.760 | 0.554 |
-
-**Source of the CNN results:** the values were taken from the saved validation evaluation output in the [collaborator's notebook at commit `c5180f6`](https://github.com/LambrosDousias/Msc_ai_in_bioinfo_project/blob/c5180f60404520bf50d2355c0da0e64d3fc42eaa/cnn_model/mirna_cnn.ipynb), cell index 15 using zero-based numbering. CNN metrics are reported there to three decimal places. The CNN README contains slightly different values; this report consistently uses the notebook output.
-
-**Comparison limitation:** the original CNN predictions and checkpoint for that run are not included in the repository. CNN results are therefore presented as **reported**, rather than independently recomputed. The code defines the same split procedure, but the exact CNN validation IDs from the saved run cannot be cross-checked without `val_split.tsv`. The CNN was neither retrained nor modified for this comparison.
-
-![MLP versus CNN validation comparison](figures/mlp_vs_cnn.png)
-
-The CNN has higher reported performance on all five metrics. The AUROC difference is approximately 0.231. One possible architectural explanation is that the CNN's convolutions and pooling capture local pairing patterns at different positions, whereas the MLP uses fully connected weights on the flattened input. This does not establish architecture as the sole cause of the performance difference.
-
-For the MLP, the confusion matrix at threshold 0.5 is `[[421, 390], [302, 515]]`, with reference labels as rows and predictions as columns. Full-precision results are stored in [`results/metrics.json`](results/metrics.json).
-
-The metric called `AUPRC` in the CNN evaluator is calculated with `average_precision_score`. For consistency, this report calls it **average precision (AP)**. No CNN ROC or PR curve was reconstructed from the rounded aggregate metrics.
+The shared [MLP–CNN comparison report, table and plot](../results) are stored in the repository-level `results/` directory, separately from both models.
 
 ![MLP ROC and precision–recall](figures/roc_precision_recall.png)
 
@@ -92,4 +77,4 @@ python3 cnn_model/evaluate.py \
   mlp_model/results/mlp_validation_predictions.tsv
 ```
 
-The `results/` directory contains weights, validation reference labels and predictions, loss history, metrics, and the provenance record for the CNN results. [`comparison.csv`](results/comparison.csv) contains the comparison table. Plots are generated from these files. Runs on a different runtime may show small numerical differences.
+The `results/` directory contains the MLP weights, validation reference labels and predictions, loss history, and metrics. The shared comparison table, CNN result provenance and comparison plot are in [`../results`](../results). MLP plots are generated from the model-specific files. Runs on a different runtime may show small numerical differences.
