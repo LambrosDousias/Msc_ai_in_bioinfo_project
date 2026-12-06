@@ -1,123 +1,88 @@
-# miRNA–target prediction: CNN on a pairing matrix
+# miRNA–Target Binding Prediction
 
-Predicts whether a miRNA binds a 50-nt target site, trained on miRBench's
-`AGO2_CLASH_Hejret2023` data. The only inputs are the `noncodingRNA` (miRNA) and `gene`
-(target site) sequences. No other columns are used, because some of them (for example
-`Nunique`) reveal the label.
+This group project compares a convolutional neural network (CNN) and a simple multilayer perceptron (MLP) for miRNA–target binding prediction. Both models use only the miRNA and target-site sequences as inputs. The project includes model implementations, validation evaluation, plots, and a shared comparison report.
 
-## Files
+The project follows [Exercise 10 of ML Course 2026](https://github.com/palexiou/ML_Course_2026/blob/main/exercise_10.md).
 
-| File | What it does |
+## Team and contributions
+
+| Team member | Contribution |
 |---|---|
-| `mirna_cnn.ipynb` | The whole pipeline: data, encoding, model, training, validation, final test, plots |
-| `evaluate.py` | Separate, model-agnostic evaluator: scores any predictions file against reference labels |
+| **Lambros Dousias** | **MLP model** |
+| **Stergios Manakas** | **CNN model** |
 
-## Setup
+## What we do
+
+1. Load the processed miRNA–target pairs from the Hejret 2023 dataset.
+2. Encode each pair as a matrix of nucleotide pairing scores.
+3. Train the CNN and MLP using a stratified training/validation split.
+4. Evaluate predictions using AUROC, average precision, accuracy, F1, MCC, and confusion matrices.
+5. Compare model performance and document the results and limitations.
+
+## Repository structure
+
+| Directory | Contents |
+|---|---|
+| [`cnn_model/`](cnn_model) | CNN notebook, model documentation, and independent evaluator. |
+| [`mlp_model/`](mlp_model) | Simple PyTorch MLP, trained weights, validation predictions, and model-specific plots. |
+| [`results/`](results) | Shared MLP–CNN comparison report, metric table, comparison plot, and result provenance. |
+
+**[Open the model comparison and results](results/README.md).**
+
+## Dataset
+
+We use the processed `AGO2_CLASH_Hejret2023` data from [miRBench v7 on Zenodo](https://zenodo.org/records/20540907).
+
+| Column | Meaning |
+|---|---|
+| `noncodingRNA` | miRNA sequence. |
+| `gene` | Target-site sequence of 50 nucleotides, rather than a whole gene. |
+| `label` | `1` for an observed binding pair; `0` for a synthetic negative pair. |
+
+Only the two sequence columns are used as model inputs. Other columns, including `Nunique`, are excluded to avoid label leakage.
+
+The official training file contains **8,140 pairs**. A stratified 80/20 split with seed 42 gives **6,512 training pairs** and **1,628 validation pairs**. The implementations use the same split procedure. The shared comparison covers validation performance; the official test set was not used for this MLP.
+
+## Input representation and models
+
+Each pair becomes a **50 × 26 pairing matrix**: target positions are rows and miRNA positions are columns. Matrix values are `1` for Watson–Crick pairs, `0.5` for G–T wobble pairs, and `0` for other combinations or padding. Shorter miRNAs are padded at the 3′ end.
+
+- **CNN:** processes the matrix using convolutional layers and pooling to capture local pairing patterns.
+- **MLP:** flattens the same matrix into 1,300 values and uses a **1300 → 32 → 1** network with ReLU and dropout.
+
+Both models are implemented in **PyTorch** and use binary cross-entropy loss. Their detailed training settings and reproduction instructions are documented in the corresponding model directories.
+
+## Running the project
+
+Install the shared Python dependencies from the repository root:
 
 ```bash
-pip install torch pandas numpy scikit-learn matplotlib jupyter
+python3 -m pip install -r mlp_model/requirements.txt
 ```
 
-Download these from [Zenodo record 20540907](https://zenodo.org/records/20540907) into
-the same folder as the notebook:
-
-- `AGO2_CLASH_Hejret2023_train.tsv.gz`
-- `AGO2_CLASH_Hejret2023_test.tsv.gz` (needed only for the final test)
-
-## Reproduce
-
-Open `mirna_cnn.ipynb` and choose **Run All**. It writes:
-
-| Output | Content |
-|---|---|
-| `val_split.tsv` | The 20% validation split (stratified, seed 42) |
-| `cnn.pt` | Trained CNN weights (from the epoch with the best validation loss) |
-| `pred_cnn_val.tsv`, `pred_baseline_val.tsv` | Validation predictions from the CNN and the baseline |
-
-The final test only runs if you set `RUN_TEST = True` in the last cell. Run it **once**,
-after all model choices are fixed.
-
-The split and model initialisation are seeded, but PyTorch training is not bit-for-bit
-deterministic (especially on a GPU), so reruns can differ by about ±0.01 in the metrics.
-
-## Approach
-
-1. **Split.** The training file is split 80/20 into train and validation sets
-   (stratified, seed 42). The official test set is kept unseen.
-2. **Encoding.** Each pair becomes a 50 × 26 grid with target positions as rows and miRNA
-   positions as columns:
-   - 1 = Watson–Crick pair (A–T, C–G)
-   - 0.5 = G–T wobble pair
-   - 0 = no pair, or padding
-
-   miRNAs (17–26 nt) are padded on the 3' end, so the seed region stays in the same
-   columns for every miRNA. A run of consecutive base pairs shows up as a diagonal in the
-   grid.
-
-      <img src="figures/pairing_matrix.png" width="550" alt="Pairing matrix example">
-
-   *Toy example (8-nt miRNA, 10-nt target; the real grid is 50 × 26). The bound miRNA's
-   8 consecutive base pairs (top) become one diagonal run in the grid (bottom).*
-
-3. **Model.** Three 3×3 convolution layers with a 2×2 max pool, then global max pooling,
-   dropout 0.3 and a linear output layer (about 56k parameters). The convolutions detect
-   diagonal pairing patterns up to about seed length, and global max pooling keeps each
-   filter's best match anywhere in the grid.
-4. **Training.** Adam optimiser (learning rate 1e-3), batch size 64, binary cross-entropy
-   loss. Training uses early stopping on validation loss (patience 5) and keeps the best
-   epoch's weights.
-5. **Baseline.** A rule-based model: score = the longest unbroken run of paired bases
-   along any binding diagonal. It checks whether the CNN learns more than "long
-   complementary stretch = binding."
-
-## Evaluating any model
-
-`evaluate.py` only reads files, so it can score any model's predictions:
+Download `AGO2_CLASH_Hejret2023_train.tsv.gz` from the linked Zenodo record. Train the MLP and generate its plots:
 
 ```bash
-python evaluate.py reference.tsv[.gz] predictions.tsv [threshold=0.5]
+python3 mlp_model/mlp.py /path/to/AGO2_CLASH_Hejret2023_train.tsv.gz
+python3 mlp_model/make_plots.py
 ```
 
-- **Reference file:** TSV with columns `gene`, `noncodingRNA`, `label`. Extra columns are
-  ignored.
-- **Predictions file:** TSV with columns `gene`, `noncodingRNA`, `score`, in the same row
-  order as the reference file. A higher score means "more likely to bind."
-- **Safety check:** files with a different row count or a different row order are
-  rejected, not silently scored wrong.
+To run the CNN notebook, follow the instructions in [`cnn_model/README.md`](cnn_model/README.md). To regenerate the shared comparison from the saved results:
 
-| Metric | Meaning | Random guessing gives |
-|---|---|---|
-| **AUROC** (main metric) | Probability that a random binding pair scores higher than a random negative pair. Doesn't depend on a threshold. | 0.5 |
-| AUPRC | Precision averaged over all recall levels; focuses on the positive class | ≈ share of positives (0.5) |
-| Accuracy | Share of correct yes/no calls at the threshold. Fair here because the classes are balanced. | 0.5 |
-| F1 | Harmonic mean of precision and recall | – |
-| MCC | Correlation between predictions and labels, using all four confusion-matrix cells (−1 to 1) | 0 |
-| Confusion matrix | Counts of true negatives, false positives, false negatives and true positives | – |
+```bash
+python3 results/make_comparison.py
+```
 
-AUROC and AUPRC are threshold-free, so they compare models whose scores are on different
-scales. The baseline's score is a run length, so its threshold is 7, the length of a seed
-match.
+The MLP predictions can also be evaluated using the CNN project's independent evaluator:
 
-## Results (validation set, 1628 pairs)
+```bash
+python3 cnn_model/evaluate.py \
+  mlp_model/results/mlp_validation_reference.tsv \
+  mlp_model/results/mlp_validation_predictions.tsv
+```
 
-| Model | AUROC | AUPRC | Accuracy | F1 | MCC |
-|---|---|---|---|---|---|
-| CNN (threshold 0.5) | 0.843 | 0.864 | 0.773 | 0.761 | 0.549 |
-| Longest-run baseline (threshold 7) | 0.761 | 0.737 | 0.694 | 0.726 | 0.398 |
+## Interpreting the comparison
 
-The CNN beats the baseline on every metric. The baseline finds most binders but has many
-false positives (340), because negative pairs often contain long complementary runs by
-chance. The CNN is more precise (143 false positives) but misses more binders (227 false
-negatives).
+MLP metrics are recomputed from its saved predictions. CNN metrics are taken from the saved validation output in the collaborator's notebook, because the predictions and checkpoint for that CNN run are not included in the repository. This distinction and the exact source of the reported values are documented in [`results/`](results).
 
-Test-set results: *to be added after the single final run.*
-
-## Limitations
-
-- **Possible optimism in validation scores.** The 80/20 split is random, so the same miRNA
-  (and possibly the same target site) can appear in both train and validation.
-- **Hand-chosen encoding and settings.** The 0.5 wobble score, the architecture and the
-  hyperparameters were chosen by hand and only lightly tuned.
-- **Small run-to-run variation.** Training isn't fully deterministic (see Reproduce).
-- **Truncated long miRNAs.** miRNAs longer than 26 nt would lose their 3' end. None occur
-  in the training data.
+Synthetic negatives are not experimental proof of absent binding. The random split can share miRNA or target sequences between training and validation, so the results do not establish generalization to unseen miRNA families or functional gene repression.
