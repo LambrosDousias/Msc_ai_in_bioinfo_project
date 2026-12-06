@@ -1,20 +1,20 @@
-# Απλό MLP και σύγκριση με το CNN
+# Simple MLP and comparison with the CNN
 
-Το MLP χρησιμοποιεί **την ίδια αναπαράσταση αλληλουχιών και τον ίδιο ορισμό split με το CNN** του φακέλου [`cnn_model`](../cnn_model). Έχει ένα κρυφό layer 32 νευρώνων και εκπαιδεύεται με PyTorch.
+The MLP uses **the same sequence representation and split definition as the CNN** in [`cnn_model`](../cnn_model). It has one hidden layer with 32 neurons and is trained with PyTorch.
 
-## Δεδομένα και είσοδος
+## Data and input representation
 
-Χρησιμοποιείται το `AGO2_CLASH_Hejret2023_train.tsv.gz` από το [miRBench v7 στο Zenodo](https://zenodo.org/records/20540907). Οι μόνες είσοδοι είναι οι αλληλουχίες `gene` και `noncodingRNA`. Το `label` είναι ο στόχος: παρατηρημένο ζεύγος (`1`) ή συνθετικό αρνητικό (`0`). Δεν χρησιμοποιούνται οι υπόλοιπες στήλες.
+The input file is `AGO2_CLASH_Hejret2023_train.tsv.gz` from [miRBench v7 on Zenodo](https://zenodo.org/records/20540907). The only model inputs are the `gene` and `noncodingRNA` sequences. The `label` column is the target: an observed pair (`1`) or a synthetic negative (`0`). The remaining columns are not used.
 
-Για κάθε ζεύγος δημιουργείται πίνακας **50 × 26**, με θέσεις του target στις γραμμές και θέσεις του miRNA στις στήλες:
+Each pair is represented as a **50 × 26 matrix**, with target positions as rows and miRNA positions as columns:
 
-- `1`: Watson–Crick pair, A–T ή C–G, και αντίστροφα.
-- `0.5`: G–T wobble, και αντίστροφα, που αντιστοιχεί σε GU στη γραφή RNA.
-- `0`: άλλος συνδυασμός ή padding.
+- `1`: a Watson–Crick pair, A–T or C–G, in either order.
+- `0.5`: a G–T wobble pair, in either order, corresponding to GU in RNA notation.
+- `0`: any other combination or padding.
 
-Το miRNA συμπληρώνεται με μηδενικά στο 3′ άκρο έως 26 θέσεις. Και οι δύο αλληλουχίες παραμένουν σε κατεύθυνση 5′→3′. Το MLP κάνει **flatten** του πίνακα σε 1.300 αριθμούς. Οι τιμές και η σταθερή σειρά των θέσεων διατηρούνται. Για τα πραγματικά δεδομένα του training, η κωδικοποίηση ελέγχθηκε ότι δίνει ακριβώς τον ίδιο πίνακα με τον encoder του CNN.
+Shorter miRNAs are padded with zeros at the 3′ end to reach 26 positions. Both sequences remain in the 5′→3′ direction. The MLP **flattens** the matrix into 1,300 values, preserving the values and their fixed positional order. On the validation sequences, the encoding was checked to produce exactly the same matrix as the CNN encoder.
 
-## Μοντέλο και training
+## Model and training
 
 ```python
 model = nn.Sequential(
@@ -25,56 +25,56 @@ model = nn.Sequential(
 )
 ```
 
-| Ρύθμιση | Τιμή |
+| Setting | Value |
 |---|---|
-| Παράμετροι MLP | 41.665 |
+| MLP parameters | 41,665 |
 | Split | `train_test_split(test_size=0.2, stratify=label, random_state=42)` |
-| Training / validation | 6.512 / 1.628 ζεύγη |
+| Training / validation | 6,512 / 1,628 pairs |
 | Loss | `BCEWithLogitsLoss` |
 | Optimizer | Adam, learning rate `0.001` |
 | Batch size | 64 |
-| Μέγιστο epochs / patience | 50 / 5 |
-| Επιλογή checkpoint | Ελάχιστο validation loss |
-| Επιλεγμένο epoch / διακοπή | 3 / 8, με αρίθμηση από το 1 |
-| Threshold αξιολόγησης | 0,5 |
+| Maximum epochs / patience | 50 / 5 |
+| Checkpoint selection | Lowest validation loss |
+| Selected epoch / stopping epoch | 3 / 8, using one-based numbering |
+| Evaluation threshold | 0.5 |
 
-Η έξοδος του μοντέλου είναι logit και μετατρέπεται σε score μέσω sigmoid για την αξιολόγηση. Η καταγραφή του training loss έγινε σε `eval` mode, χωρίς ενεργό dropout. Η προσθήκη της καταγραφής επιβεβαιώθηκε ότι διατήρησε ακριβώς τα ίδια βάρη και validation predictions με την αρχική εκτέλεση αυτού του απλού MLP.
+The model outputs a logit, which is converted to a score using sigmoid for evaluation. Training loss was recorded in `eval` mode, with dropout disabled. Adding loss logging was verified to preserve exactly the same weights and validation predictions as the original run of this simple MLP.
 
 ![MLP learning curve](figures/learning_curve.png)
 
-Το validation loss έχει το μικρότερο σημείο στο epoch 3 και στη συνέχεια αυξάνεται, ενώ το training loss μειώνεται. Γι’ αυτό χρησιμοποιούνται τα βάρη του epoch 3.
+Validation loss reaches its minimum at epoch 3 and then increases while training loss continues to decrease. The weights from epoch 3 are therefore used for evaluation.
 
-## Σύγκριση MLP–CNN στο validation
+## MLP–CNN validation comparison
 
-| Μοντέλο | AUROC | Average precision | Accuracy | F1 | MCC |
+| Model | AUROC | Average precision | Accuracy | F1 | MCC |
 |---|---:|---:|---:|---:|---:|
-| MLP, επανυπολογισμένο από predictions | 0.614 | 0.611 | 0.575 | 0.598 | 0.150 |
-| CNN, αποθηκευμένο output notebook | 0.845 | 0.865 | 0.775 | 0.760 | 0.554 |
+| MLP, recomputed from predictions | 0.614 | 0.611 | 0.575 | 0.598 | 0.150 |
+| CNN, saved notebook output | 0.845 | 0.865 | 0.775 | 0.760 | 0.554 |
 
-**Προέλευση των CNN αποτελεσμάτων:** χρησιμοποιήθηκε το αποθηκευμένο output του validation evaluation στο [notebook του συνεργάτη, commit `c5180f6`](https://github.com/LambrosDousias/Msc_ai_in_bioinfo_project/blob/c5180f60404520bf50d2355c0da0e64d3fc42eaa/cnn_model/mirna_cnn.ipynb), cell index 15 με αρίθμηση από το μηδέν. Τα CNN scores δημοσιεύονται εκεί με τρία δεκαδικά. Το README του CNN έχει ελαφρώς διαφορετικά νούμερα· η παρούσα αναφορά χρησιμοποιεί αποκλειστικά το output του notebook.
+**Source of the CNN results:** the values were taken from the saved validation evaluation output in the [collaborator's notebook at commit `c5180f6`](https://github.com/LambrosDousias/Msc_ai_in_bioinfo_project/blob/c5180f60404520bf50d2355c0da0e64d3fc42eaa/cnn_model/mirna_cnn.ipynb), cell index 15 using zero-based numbering. CNN metrics are reported there to three decimal places. The CNN README contains slightly different values; this report consistently uses the notebook output.
 
-**Όριο της σύγκρισης:** οι αρχικές CNN predictions και το checkpoint του συγκεκριμένου run δεν περιλαμβάνονται στο repository. Τα CNN αποτελέσματα επομένως παρατίθενται ως **αναφερόμενα**, όχι ως ανεξάρτητα επανυπολογισμένα. Ο ορισμός του split είναι κοινός βάσει κώδικα, αλλά τα ακριβή CNN validation IDs δεν μπορούν να διασταυρωθούν με το αποθηκευμένο run χωρίς το `val_split.tsv`. Δεν εκπαιδεύτηκε ξανά ούτε τροποποιήθηκε το CNN.
+**Comparison limitation:** the original CNN predictions and checkpoint for that run are not included in the repository. CNN results are therefore presented as **reported**, rather than independently recomputed. The code defines the same split procedure, but the exact CNN validation IDs from the saved run cannot be cross-checked without `val_split.tsv`. The CNN was neither retrained nor modified for this comparison.
 
 ![MLP versus CNN validation comparison](figures/mlp_vs_cnn.png)
 
-Το CNN έχει υψηλότερη αναφερόμενη επίδοση και στις πέντε μετρικές. Η διαφορά AUROC είναι περίπου 0,231. Μια πιθανή ερμηνεία από την αρχιτεκτονική είναι ότι τα convolutions και το pooling του CNN αξιοποιούν τοπικά pairing patterns σε διαφορετικές θέσεις, ενώ το MLP χρησιμοποιεί πλήρως συνδεδεμένα βάρη για το flattened input. Αυτό δεν αποδεικνύει ότι η αρχιτεκτονική είναι η μοναδική αιτία της διαφοράς.
+The CNN has higher reported performance on all five metrics. The AUROC difference is approximately 0.231. One possible architectural explanation is that the CNN's convolutions and pooling capture local pairing patterns at different positions, whereas the MLP uses fully connected weights on the flattened input. This does not establish architecture as the sole cause of the performance difference.
 
-Για το MLP, η confusion matrix στο threshold 0,5 είναι `[[421, 390], [302, 515]]`, με γραμμές τα πραγματικά labels και στήλες τις προβλέψεις. Τα ακριβή αποτελέσματα αποθηκεύονται στο [`results/metrics.json`](results/metrics.json).
+For the MLP, the confusion matrix at threshold 0.5 is `[[421, 390], [302, 515]]`, with reference labels as rows and predictions as columns. Full-precision results are stored in [`results/metrics.json`](results/metrics.json).
 
-Η μετρική που ονομάζεται `AUPRC` στον evaluator του CNN υπολογίζεται με `average_precision_score`. Για συνέπεια εδώ ονομάζεται **average precision (AP)**. Δεν έχει κατασκευαστεί ROC/PR καμπύλη για το CNN από τα στρογγυλοποιημένα συνολικά scores.
+The metric called `AUPRC` in the CNN evaluator is calculated with `average_precision_score`. For consistency, this report calls it **average precision (AP)**. No CNN ROC or PR curve was reconstructed from the rounded aggregate metrics.
 
 ![MLP ROC and precision–recall](figures/roc_precision_recall.png)
 
-## Περιορισμοί
+## Limitations
 
-- Μία εκτέλεση με seed 42 και ένα validation split. Δεν έχει εκτιμηθεί στατιστική σημαντικότητα ή αβεβαιότητα της διαφοράς MLP–CNN.
-- Το random split επιτρέπει το ίδιο miRNA ή target sequence σε training και validation. Δεν τεκμηριώνεται γενίκευση σε άγνωστες οικογένειες miRNA.
-- Τα αρνητικά είναι συνθετικά. Το score αφορά το benchmark label και δεν αποδεικνύει φυσιολογική πιθανότητα δέσμευσης ή λειτουργική καταστολή γονιδίου.
-- Το official test δεν χρησιμοποιήθηκε για αυτό το MLP. Η παρούσα σύγκριση αφορά μόνο validation. Το CNN notebook περιέχει ήδη αποθηκευμένα test αποτελέσματα, ακόμη και αν η τρέχουσα τιμή του flag είναι `RUN_TEST=False`.
+- One run with seed 42 and one validation split. Statistical significance and uncertainty in the MLP–CNN difference have not been estimated.
+- The random split allows the same miRNA or target sequence to appear in both training and validation. Generalization to unseen miRNA families has not been established.
+- Negatives are synthetic. The score concerns the benchmark label and does not establish a physiological binding probability or functional gene repression.
+- The official test set was not used for this MLP. This comparison covers validation only. The CNN notebook already contains saved test results, even though its current flag is `RUN_TEST=False`.
 
-## Αναπαραγωγή
+## Reproduction
 
-Από τη ρίζα του repository:
+From the repository root:
 
 ```bash
 python3 -m pip install -r mlp_model/requirements.txt
@@ -82,9 +82,9 @@ python3 mlp_model/mlp.py /path/to/AGO2_CLASH_Hejret2023_train.tsv.gz
 python3 mlp_model/make_plots.py
 ```
 
-Το training αρχείο διατίθεται στο [Zenodo](https://zenodo.org/records/20540907). Επαληθευμένο MD5: `55f1fbc97234cb3747ca7480b2ef70c6`. Το SHA256 του input και οι πραγματικές εκδόσεις λογισμικού καταγράφονται στο [`results/run_info.json`](results/run_info.json).
+The training file is available on [Zenodo](https://zenodo.org/records/20540907). Verified MD5: `55f1fbc97234cb3747ca7480b2ef70c6`. The input SHA256 and the software versions used for the run are recorded in [`results/run_info.json`](results/run_info.json).
 
-Οι predictions χρησιμοποιούν το format του ανεξάρτητου evaluator του συνεργάτη. Για αξιολόγηση με τον ίδιο κώδικα:
+Predictions use the format accepted by the collaborator's independent evaluator. To evaluate them with the same code:
 
 ```bash
 python3 cnn_model/evaluate.py \
@@ -92,4 +92,4 @@ python3 cnn_model/evaluate.py \
   mlp_model/results/mlp_validation_predictions.tsv
 ```
 
-Στο `results/` υπάρχουν βάρη, validation reference/predictions, ιστορικό loss, μετρικές και η καταγραφή προέλευσης των CNN αποτελεσμάτων. Το [`comparison.csv`](results/comparison.csv) περιέχει τον συγκριτικό πίνακα. Τα plots παράγονται από αυτά τα αρχεία. Η εκτέλεση σε διαφορετικό runtime μπορεί να εμφανίσει μικρές αριθμητικές διαφορές.
+The `results/` directory contains weights, validation reference labels and predictions, loss history, metrics, and the provenance record for the CNN results. [`comparison.csv`](results/comparison.csv) contains the comparison table. Plots are generated from these files. Runs on a different runtime may show small numerical differences.
