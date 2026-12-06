@@ -1,0 +1,28 @@
+{
+  "source_notebook": "../cnn_model/mirna_cnn.ipynb",
+  "source_cell_index_zero_based": 15,
+  "source_commit": "c5180f60404520bf50d2355c0da0e64d3fc42eaa",
+  "notebook_sha256": "737500159d8c201135acd5003c0b7e780777242416b3b47fbaff6d9fc8796eae",
+  "provenance": "Saved validation output in the CNN notebook; not recomputed from CNN probabilities.",
+  "reported_decimal_places": 3,
+  "n_validation": 1628,
+  "threshold": 0.5,
+  "cnn_predictions_available_in_repository": false,
+  "metrics": {
+    "roc_auc": 0.845,
+    "average_precision": 0.865,
+    "accuracy": 0.775,
+    "f1": 0.76,
+    "mcc": 0.554,
+    "confusion_matrix": [
+      [
+        679,
+        132
+      ],
+      [
+        235,
+        582
+      ]
+    ]
+  }
+}
