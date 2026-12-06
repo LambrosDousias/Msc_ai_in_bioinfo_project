@@ -1,0 +1,3 @@
+model,source,roc_auc,average_precision,accuracy,f1,mcc
+MLP,recomputed probabilities,0.6138469363268522,0.6107503918906466,0.5749385749385749,0.5981416957026713,0.15040899599995447
+CNN,"notebook output, 3 decimals",0.845,0.865,0.775,0.76,0.554
